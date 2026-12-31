@@ -1,0 +1,32 @@
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+id_ecdsa
+
+# Python environments and cache
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+node_modules/
+dist/
+*.db
+*.sqlite
+*.sqlite3
+backend/jarvis-test.mp3
+
+# Local source archives
+*.zip
