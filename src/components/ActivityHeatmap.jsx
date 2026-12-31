@@ -1,8 +1,9 @@
 
 import { useEffect, useMemo, useState, useCallback } from 'react'
+import { API } from '../config.js'
 import './ActivityHeatmap.css'
 
-const API_URL = 'http://127.0.0.1:5000/api/activity/overview'
+const API_URL = `${API}/api/activity/overview`
 
 const filters = [
   { label: 'All Platforms', value: 'all' },
@@ -70,7 +71,6 @@ function ActivityHeatmap() {
     }
   }, [])
 
-  // Initial fetch and automatic refresh every 30 seconds.
   useEffect(() => {
     fetchActivity()
 

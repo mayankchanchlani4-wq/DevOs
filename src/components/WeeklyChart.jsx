@@ -1,8 +1,9 @@
 
 import { useEffect, useMemo, useState } from 'react'
+import { API } from '../config.js'
 import './WeeklyChart.css'
 
-const API = 'http://127.0.0.1:5000/api/activity/overview'
+const API_URL = `${API}/api/activity/overview`
 
 const platforms = [
   { key: 'leetcode', label: 'LeetCode' },
@@ -71,7 +72,7 @@ function WeeklyChart() {
         setLoading(true)
         setError('')
 
-        const response = await fetch(API, {
+        const response = await fetch(API_URL, {
           signal: controller.signal
         })
 
@@ -160,7 +161,6 @@ function WeeklyChart() {
       ...currentWeek.map(item => item.value)
     )
 
-    // Platform-wise current week activity.
     const platformStats = platforms.map(platform => {
       const platformMap = createActivityMap(
         activityData.platform_daily_activity?.[platform.key]

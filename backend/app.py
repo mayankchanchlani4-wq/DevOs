@@ -33,6 +33,8 @@ from apscheduler.schedulers.background import BackgroundScheduler
 BACKEND_DIR = Path(__file__).resolve().parent
 load_dotenv(BACKEND_DIR / ".env")
 
+PROJECT_ROOT = BACKEND_DIR.parent
+
 
 # =========================================
 # EXISTING SERVICE IMPORTS
@@ -51,7 +53,8 @@ from platform_service import (
 from activity_engine import (
     get_connection,
     get_daily_activity,
-    get_platform_problem_summary
+    get_platform_problem_summary,
+    initialize_activity_database
 )
 
 from project_scanner import scan_project
@@ -71,7 +74,8 @@ from dsa_tracker import (
     get_recent_problems,
     get_problem_by_id,
     get_dsa_summary,
-    DSA_TOPICS
+    DSA_TOPICS,
+    initialize_database
 )
 
 
@@ -82,10 +86,74 @@ from dsa_tracker import (
 app = Flask(__name__)
 
 app.config["SECRET_KEY"] = os.getenv("DEVOS_SECRET_KEY")
+app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
 
-CORS(app)
+frontend_url = os.getenv("FRONTEND_URL", "").strip().rstrip("/")
 
-PROJECT_ROOT = BACKEND_DIR.parent
+configured_origins = os.getenv("CORS_ORIGINS", "").split(",")
+
+allowed_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173"
+]
+
+if frontend_url:
+    allowed_origins.append(frontend_url)
+
+allowed_origins.extend(
+    origin.strip().rstrip("/")
+    for origin in configured_origins
+    if origin.strip()
+)
+
+allowed_origins = list(dict.fromkeys(allowed_origins))
+
+CORS(
+    app,
+    resources={
+        r"/api/*": {
+            "origins": allowed_origins
+        }
+    }
+)
+
+print("[DEVOS] Allowed CORS origins:", allowed_origins)
+
+
+# =========================================
+# DATABASE INITIALIZATION
+# =========================================
+
+def initialize_devos():
+
+    print("\n====================================")
+    print(" DEVOS DATABASE INITIALIZATION")
+    print("====================================")
+
+    try:
+        initialize_database()
+
+        print("[DEVOS] DSA database initialized.")
+
+        initialize_activity_database()
+
+        print("[DEVOS] Activity Engine initialized.")
+
+        print("[DEVOS] Database initialization complete.")
+        print("====================================\n")
+
+    except Exception as error:
+
+        print("[DEVOS] DATABASE INITIALIZATION FAILED")
+        print(error)
+
+        traceback.print_exc()
+
+        raise
+
+
+# Initialize when Flask/Gunicorn imports this module.
+initialize_devos()
 
 
 # =========================================
@@ -1054,6 +1122,7 @@ def run_codeforces_auto_sync():
             )
 
         else:
+
             print("[JARVIS] Codeforces sync failed:")
             print(result)
 
@@ -1063,11 +1132,28 @@ def run_codeforces_auto_sync():
         traceback.print_exc()
 
 
+# =========================================
+# BACKGROUND SCHEDULER
+# =========================================
+
+_scheduler = None
+
+
 def start_background_scheduler():
 
-    scheduler = BackgroundScheduler(timezone="UTC")
+    global _scheduler
 
-    scheduler.add_job(
+    if _scheduler is not None and _scheduler.running:
+
+        print("[JARVIS] Scheduler is already running.")
+
+        return _scheduler
+
+    scheduler_instance = BackgroundScheduler(
+        timezone="UTC"
+    )
+
+    scheduler_instance.add_job(
         func=run_codeforces_auto_sync,
         trigger="interval",
         minutes=5,
@@ -1079,7 +1165,9 @@ def start_background_scheduler():
         next_run_time=datetime.now(timezone.utc)
     )
 
-    scheduler.start()
+    scheduler_instance.start()
+
+    _scheduler = scheduler_instance
 
     print("\n====================================")
     print(" DEVOS BACKGROUND SCHEDULER ONLINE")
@@ -1087,7 +1175,27 @@ def start_background_scheduler():
     print(" Initial sync: Immediate")
     print("====================================\n")
 
-    return scheduler
+    return _scheduler
+
+
+# =========================================
+# SCHEDULER STARTUP CONTROL
+# =========================================
+
+RUN_SCHEDULER = (
+    os.getenv("RUN_SCHEDULER", "false").lower()
+    in ("true", "1", "yes")
+)
+
+if RUN_SCHEDULER:
+
+    start_background_scheduler()
+
+    print("[DEVOS] Scheduler started through environment configuration.")
+
+else:
+
+    print("[DEVOS] Automatic scheduler is disabled.")
 
 
 # =========================================
@@ -1236,9 +1344,11 @@ MAX_IMPORT_ROWS = 5000
 def first_non_empty(row, keys):
 
     for key in keys:
+
         value = row.get(key)
 
         if value is not None and str(value).strip():
+
             return value
 
     return None
@@ -1247,6 +1357,7 @@ def first_non_empty(row, keys):
 def parse_leetcode_date(value):
 
     if value is None or not str(value).strip():
+
         raise ValueError("Submission date is missing.")
 
     raw = str(value).strip()
@@ -1257,6 +1368,7 @@ def parse_leetcode_date(value):
         timestamp = float(raw)
 
         if timestamp > 10_000_000_000:
+
             timestamp /= 1000
 
         return datetime.fromtimestamp(
@@ -1266,26 +1378,33 @@ def parse_leetcode_date(value):
 
     # Date-only value.
     try:
+
         return datetime.strptime(
             raw[:10],
             "%Y-%m-%d"
         ).date().isoformat()
 
     except ValueError:
+
         pass
 
     # ISO datetime.
     try:
+
         parsed = datetime.fromisoformat(
             raw.replace("Z", "+00:00")
         )
 
     except ValueError:
+
         raise ValueError("Invalid submission date.")
 
     if parsed.tzinfo is None:
+
         parsed = parsed.replace(tzinfo=LOCAL_TZ)
+
     else:
+
         parsed = parsed.astimezone(LOCAL_TZ)
 
     return parsed.date().isoformat()
@@ -1294,14 +1413,17 @@ def parse_leetcode_date(value):
 def extract_leetcode_rows(payload):
 
     if isinstance(payload, list):
+
         return payload, False
 
     if not isinstance(payload, dict):
+
         raise ValueError("Invalid JSON structure.")
 
     data = payload.get("data")
 
     if isinstance(data, dict):
+
         payload = data
 
     # These lists contain accepted submissions.
@@ -1314,6 +1436,7 @@ def extract_leetcode_rows(payload):
         rows = payload.get(key)
 
         if isinstance(rows, list):
+
             return rows, True
 
     # These lists may contain non-accepted submissions.
@@ -1327,6 +1450,7 @@ def extract_leetcode_rows(payload):
         rows = payload.get(key)
 
         if isinstance(rows, list):
+
             return rows, False
 
     raise ValueError("No supported submission list found.")
@@ -1335,6 +1459,7 @@ def extract_leetcode_rows(payload):
 def normalize_leetcode_row(row, accepted_only=False):
 
     if not isinstance(row, dict):
+
         raise ValueError("Invalid submission record.")
 
     status = first_non_empty(row, (
@@ -1359,6 +1484,7 @@ def normalize_leetcode_row(row, accepted_only=False):
             or str(status).strip().lower()
             not in accepted_statuses
         ):
+
             return None
 
     title = first_non_empty(row, (
@@ -1386,9 +1512,11 @@ def normalize_leetcode_row(row, accepted_only=False):
         )
 
     if not title and slug:
+
         title = str(slug).replace("-", " ").title()
 
     if not title or not slug:
+
         raise ValueError("Problem title or slug is missing.")
 
     timestamp = first_non_empty(row, (
@@ -1406,6 +1534,7 @@ def normalize_leetcode_row(row, accepted_only=False):
     slug = str(slug).strip().strip("/")
 
     if not slug or len(slug) > 200:
+
         raise ValueError("Invalid problem slug.")
 
     return {
@@ -1424,14 +1553,17 @@ def normalize_leetcode_row(row, accepted_only=False):
 def import_leetcode_history():
 
     try:
+
         uploaded_file = request.files.get("file")
 
         if uploaded_file:
 
             filename = (uploaded_file.filename or "").lower()
+
             raw_data = uploaded_file.read()
 
             if not raw_data:
+
                 return jsonify({
                     "status": "error",
                     "message": "Uploaded file is empty."
@@ -1440,13 +1572,21 @@ def import_leetcode_history():
             if filename.endswith(".csv"):
 
                 text_data = raw_data.decode("utf-8-sig")
-                reader = csv.DictReader(io.StringIO(text_data))
+
+                reader = csv.DictReader(
+                    io.StringIO(text_data)
+                )
+
                 rows = list(reader)
+
                 accepted_only = False
 
             elif filename.endswith(".json"):
 
-                payload = json.loads(raw_data.decode("utf-8-sig"))
+                payload = json.loads(
+                    raw_data.decode("utf-8-sig")
+                )
+
                 rows, accepted_only = extract_leetcode_rows(payload)
 
             else:
@@ -1461,6 +1601,7 @@ def import_leetcode_history():
             payload = request.get_json(silent=True)
 
             if payload is None:
+
                 return jsonify({
                     "status": "error",
                     "message": "Provide a JSON body or upload a file."
@@ -1507,7 +1648,9 @@ def import_leetcode_history():
                 )
 
                 if problem is None:
+
                     skipped += 1
+
                     continue
 
             except (ValueError, TypeError, KeyError) as error:
@@ -1535,8 +1678,11 @@ def import_leetcode_history():
                 )
 
                 if activity_result.get("recorded"):
+
                     imported += 1
+
                 else:
+
                     duplicates += 1
 
             except Exception as error:
@@ -1573,12 +1719,15 @@ def import_leetcode_history():
                 )
 
                 if dsa_result.get("inserted"):
+
                     dsa_imported += 1
 
                 elif dsa_result.get("updated"):
+
                     dsa_updated += 1
 
                 else:
+
                     dsa_duplicates += 1
 
             except Exception as error:
@@ -1650,6 +1799,7 @@ def import_leetcode_history():
     except Exception as error:
 
         print("[LeetCode Import Error]", error)
+
         traceback.print_exc()
 
         return jsonify({
@@ -1659,22 +1809,59 @@ def import_leetcode_history():
 
 
 # =========================================
+# GLOBAL ERROR HANDLERS
+# =========================================
+
+@app.errorhandler(413)
+def request_entity_too_large(error):
+
+    return jsonify({
+        "status": "error",
+        "message": "Request too large. Maximum upload size is 10 MB."
+    }), 413
+
+
+@app.errorhandler(404)
+def not_found(error):
+
+    return jsonify({
+        "status": "error",
+        "message": "API endpoint not found."
+    }), 404
+
+
+@app.errorhandler(500)
+def internal_server_error(error):
+
+    return jsonify({
+        "status": "error",
+        "message": "An internal server error occurred."
+    }), 500
+
+
+# =========================================
 # RUN SERVER
 # =========================================
 
 if __name__ == "__main__":
 
-    scheduler = start_background_scheduler()
+    if _scheduler is None or not _scheduler.running:
+
+        start_background_scheduler()
 
     try:
+
         app.run(
             host="127.0.0.1",
-            port=5000,
-            debug=True,
+            port=int(os.getenv("PORT", "5000")),
+            debug=False,
             use_reloader=False
         )
 
     finally:
-        scheduler.shutdown(wait=False)
 
-        print("[JARVIS] Background scheduler stopped.")
+        if _scheduler is not None and _scheduler.running:
+
+            _scheduler.shutdown(wait=False)
+
+            print("[JARVIS] Background scheduler stopped.")

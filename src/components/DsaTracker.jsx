@@ -1,8 +1,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { API } from '../config.js'
 import './DsaTracker.css'
 
-const API = 'http://127.0.0.1:5000/api/dsa'
+const DSA_API = `${API}/api/dsa`
 const REFRESH_INTERVAL = 30000
 
 const initialForm = {
@@ -79,7 +80,7 @@ function DsaTracker() {
     requestInProgress.current = true
 
     try {
-      const response = await fetch(`${API}/overview`)
+      const response = await fetch(`${DSA_API}/overview`)
       const result = await response.json()
 
       if (!response.ok || result.status === 'error') {
@@ -92,7 +93,6 @@ function DsaTracker() {
         problems.map(getProblemKey)
       )
 
-      // First load establishes the baseline.
       if (firstLoad.current) {
         seenProblems.current = currentKeys
         firstLoad.current = false
@@ -205,7 +205,7 @@ function DsaTracker() {
     setSuccess('')
 
     try {
-      const response = await fetch(`${API}/problems`, {
+      const response = await fetch(`${DSA_API}/problems`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'
@@ -222,7 +222,6 @@ function DsaTracker() {
       setSuccess('Problem added successfully.')
       setForm(initialForm)
 
-      // Refresh without triggering a new-problem notification.
       await loadData(false)
 
     } catch (err) {
@@ -273,8 +272,6 @@ function DsaTracker() {
   return (
     <section className="dsa-page">
 
-      {/* HEADER */}
-
       <div className="dsa-heading">
         <div>
           <span className="dsa-eyebrow">
@@ -307,8 +304,6 @@ function DsaTracker() {
         </div>
       </div>
 
-      {/* LAST UPDATED */}
-
       <div className="dsa-update-info">
         <span>
           Last updated:{' '}
@@ -319,8 +314,6 @@ function DsaTracker() {
 
         <span>Auto-refresh: 30 seconds</span>
       </div>
-
-      {/* MESSAGES */}
 
       {error && (
         <div className="dsa-message error">
@@ -333,8 +326,6 @@ function DsaTracker() {
           {success}
         </div>
       )}
-
-      {/* NEW PROBLEM NOTIFICATIONS */}
 
       {newProblems.length > 0 && (
         <div className="dsa-new-problems">
@@ -372,8 +363,6 @@ function DsaTracker() {
         </div>
       )}
 
-      {/* SUMMARY CARDS */}
-
       <div className="dsa-stats">
 
         <div className="dsa-stat-card">
@@ -402,8 +391,6 @@ function DsaTracker() {
 
       </div>
 
-      {/* NOTIFICATION SETTINGS */}
-
       <div className="dsa-section dsa-notification-settings">
         <div>
           <h2>JARVIS Notifications</h2>
@@ -423,8 +410,6 @@ function DsaTracker() {
             : 'Enable Notifications'}
         </button>
       </div>
-
-      {/* ADD PROBLEM */}
 
       <div className="dsa-section">
         <div className="dsa-section-heading">
@@ -526,8 +511,6 @@ function DsaTracker() {
         </form>
       </div>
 
-      {/* TOPIC PROGRESS */}
-
       <div className="dsa-section">
 
         <div className="dsa-section-heading">
@@ -588,8 +571,6 @@ function DsaTracker() {
 
         </div>
       </div>
-
-      {/* RECENT PROBLEMS */}
 
       <div className="dsa-section">
 

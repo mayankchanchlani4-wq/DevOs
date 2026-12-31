@@ -1,8 +1,7 @@
 
 import { useEffect, useRef, useState } from 'react'
+import { API } from '../config.js'
 import './Jarvis.css'
-
-const API = 'http://127.0.0.1:5000'
 
 function Jarvis({ token }) {
   const [messages, setMessages] = useState([
@@ -656,8 +655,6 @@ function Jarvis({ token }) {
                   : 'AI ONLINE'}
         </span>
       </div>
-
-      {/* WAKE WORD CONTROL */}
 
       <div className="jarvis-wake-section">
 

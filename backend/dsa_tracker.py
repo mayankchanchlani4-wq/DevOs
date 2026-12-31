@@ -1,6 +1,6 @@
 
 import sqlite3
-
+import os
 from pathlib import Path
 from datetime import datetime, date, timedelta
 from contextlib import contextmanager
@@ -11,7 +11,13 @@ from zoneinfo import ZoneInfo
 # CONFIGURATION
 # =========================================================
 
-DB_PATH = Path(__file__).resolve().parent / "devos.db"
+DB_PATH = Path(
+    os.getenv(
+        "DEVOS_DB_PATH",
+        str(Path(__file__).resolve().parent / "devos.db")
+    )
+)
+DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 
 LOCAL_TZ = ZoneInfo("Asia/Kolkata")
 
@@ -341,6 +347,8 @@ def initialize_database():
             )
         """)
 
+        # Insert only missing topics.
+        # Existing custom targets remain untouched.
         for topic in DSA_TOPICS:
 
             connection.execute("""
@@ -350,14 +358,6 @@ def initialize_database():
                 )
                 VALUES (?, ?)
             """, (topic, DEFAULT_TOPIC_TARGET))
-
-        placeholders = ",".join("?" for _ in DSA_TOPICS)
-
-        connection.execute(f"""
-            UPDATE dsa_topic_goals
-            SET target_problems = ?
-            WHERE topic IN ({placeholders})
-        """, (DEFAULT_TOPIC_TARGET, *DSA_TOPICS))
 
         # Remove old duplicate external records.
         connection.execute("""
@@ -1017,10 +1017,3 @@ def get_dsa_summary():
             for row in difficulty_rows
         }
     }
-
-
-# =========================================================
-# INITIALIZE
-# =========================================================
-
-initialize_database()

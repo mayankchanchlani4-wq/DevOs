@@ -27,6 +27,11 @@ from dsa_tracker import (
     get_recent_problems
 )
 
+from dsa_ai_service import (
+    classify_unclassified_problems,
+    is_dsa_classification_request
+)
+
 
 # =========================================================
 # CONFIGURATION
@@ -681,6 +686,10 @@ def detect_intent(message):
     text = re.sub(r"[^a-z0-9_\s]", " ", text)
     text = re.sub(r"\s+", " ", text).strip()
 
+    # DSA classification
+    if is_dsa_classification_request(message):
+        return "dsa_classification"
+
     # Security
     security_keywords = [
         "security scan",
@@ -953,6 +962,53 @@ Do not describe a failed scan as a clean scan.
             return make_reply(
                 ask_gemini(prompt),
                 ["security_scan"]
+            )
+
+        # -------------------------------------------------
+        # DSA CLASSIFICATION
+        # -------------------------------------------------
+
+        if intent == "dsa_classification":
+
+            print(
+                "[JARVIS] Starting DSA classification...",
+                flush=True
+            )
+
+            result = classify_unclassified_problems(limit=100)
+
+            if not isinstance(result, dict):
+                return make_reply(
+                    "DSA classification returned an unexpected result.",
+                    ["dsa_classification", "error"]
+                )
+
+            classified = result.get("classified", 0)
+            needs_review = result.get("needs_review", 0)
+            skipped = result.get("skipped", 0)
+            errors = result.get("errors", [])
+            remaining = result.get("remaining", "Unknown")
+
+            report = (
+                "DSA classification completed.\n\n"
+                f"Successfully classified: {classified}\n"
+                f"Needs manual review: {needs_review}\n"
+                f"Skipped: {skipped}\n"
+                f"Remaining unclassified: {remaining}\n"
+                f"Errors: {len(errors)}\n\n"
+                "Only existing database records were updated. "
+                "Existing difficulty values were preserved."
+            )
+
+            if errors:
+                report += (
+                    "\n\nSome batches encountered errors. "
+                    "Check the backend terminal for details."
+                )
+
+            return make_reply(
+                report,
+                ["dsa_classification", "dsa_tracker"]
             )
 
         # -------------------------------------------------

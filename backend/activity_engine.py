@@ -1,4 +1,5 @@
 
+import os
 import sqlite3
 import json
 import re
@@ -8,7 +9,13 @@ from datetime import datetime, timezone, date, timedelta
 from zoneinfo import ZoneInfo
 
 
-DB_PATH = Path(__file__).resolve().parent / "devos.db"
+DB_PATH = Path(
+    os.getenv(
+        "DEVOS_DB_PATH",
+        str(Path(__file__).resolve().parent / "devos.db")
+    )
+)
+DB_PATH.parent.mkdir(parents=True, exist_ok=True)
 LOCAL_TZ = ZoneInfo("Asia/Kolkata")
 
 

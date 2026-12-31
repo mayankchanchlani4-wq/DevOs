@@ -1,6 +1,8 @@
 
 import { useEffect, useState } from 'react'
+import { API } from '../config.js'
 import './GitHubRepos.css'
+
 function GitHubRepos() {
   const [repos, setRepos] = useState([])
   const [loading, setLoading] = useState(true)
@@ -16,7 +18,7 @@ function GitHubRepos() {
         const username = profiles.github || 'mayankchanchlani4-wq'
 
         const response = await fetch(
-          `http://127.0.0.1:5000/api/github/${encodeURIComponent(username)}/repos`
+          `${API}/api/github/${encodeURIComponent(username)}/repos`
         )
 
         if (!response.ok) {
@@ -77,4 +79,5 @@ function GitHubRepos() {
     </section>
   )
 }
+
 export default GitHubRepos

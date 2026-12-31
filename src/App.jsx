@@ -13,7 +13,7 @@ import DsaTracker from './components/DsaTracker.jsx'
 
 import './App.css'
 
-const API = 'http://127.0.0.1:5000'
+import { API } from './config.js'
 
 const EMPTY_PLATFORMS = {
   leetcode: null,
